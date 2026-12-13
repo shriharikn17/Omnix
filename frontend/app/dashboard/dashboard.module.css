@@ -95,6 +95,12 @@
     animation: blink 2s ease-in-out infinite;
 }
 
+.statusOffline {
+    background: var(--neon-primary);
+    box-shadow: none;
+    animation: none;
+}
+
 @keyframes blink {
 
     0%,
@@ -139,6 +145,13 @@
     color: var(--text-white);
     margin-bottom: 16px;
     letter-spacing: 0.3px;
+}
+
+.previewNotice {
+    color: var(--text-light);
+    font-size: 0.83rem;
+    line-height: 1.5;
+    margin: 0 0 16px;
 }
 
 /* ─── Task Input ─── */

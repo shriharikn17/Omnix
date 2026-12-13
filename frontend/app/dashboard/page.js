@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import styles from './dashboard.module.css';
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+const configuredApi = process.env.NEXT_PUBLIC_API_URL || '';
 
 const STAGES = ['manager', 'researcher', 'content_creator', 'critic', 'scheduler'];
 const STAGE_LABELS = {
@@ -20,20 +20,27 @@ export default function DashboardPage() {
     const [pipelineData, setPipelineData] = useState(null);
     const [history, setHistory] = useState([]);
     const [posting, setPosting] = useState(false);
+    const [apiBase, setApiBase] = useState(configuredApi);
     const pollRef = useRef(null);
+
+    useEffect(() => {
+        if (!configuredApi && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+            setApiBase('http://localhost:5000');
+        }
+    }, []);
 
     // Load history on mount
     useEffect(() => {
-        fetchHistory();
-    }, []);
+        if (apiBase) fetchHistory();
+    }, [apiBase]);
 
     // Poll pipeline status
     useEffect(() => {
-        if (!runId) return;
+        if (!runId || !apiBase) return;
 
         pollRef.current = setInterval(async () => {
             try {
-                const res = await fetch(`${API}/api/status/${runId}`);
+                const res = await fetch(`${apiBase}/api/status/${runId}`);
                 const data = await res.json();
                 setPipelineData(data);
 
@@ -46,11 +53,11 @@ export default function DashboardPage() {
         }, 800);
 
         return () => clearInterval(pollRef.current);
-    }, [runId]);
+    }, [runId, apiBase]);
 
     async function fetchHistory() {
         try {
-            const res = await fetch(`${API}/api/history`);
+            const res = await fetch(`${apiBase}/api/history`);
             const data = await res.json();
             setHistory(data);
         } catch (e) {
@@ -59,9 +66,9 @@ export default function DashboardPage() {
     }
 
     async function handleGenerate() {
-        if (!task.trim()) return;
+        if (!task.trim() || !apiBase) return;
 
-        const res = await fetch(`${API}/api/generate`, {
+        const res = await fetch(`${apiBase}/api/generate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ task }),
@@ -72,10 +79,10 @@ export default function DashboardPage() {
     }
 
     async function handleApprove() {
-        if (!runId) return;
+        if (!runId || !apiBase) return;
         setPosting(true);
         try {
-            const res = await fetch(`${API}/api/approve/${runId}`, { method: 'POST' });
+            const res = await fetch(`${apiBase}/api/approve/${runId}`, { method: 'POST' });
             const data = await res.json();
             setPipelineData(prev => ({ ...prev, status: 'posted', posted_ids: data.posted_ids }));
             fetchHistory();
@@ -86,14 +93,14 @@ export default function DashboardPage() {
     }
 
     async function handleReject() {
-        if (!runId) return;
-        await fetch(`${API}/api/reject/${runId}`, { method: 'POST' });
+        if (!runId || !apiBase) return;
+        await fetch(`${apiBase}/api/reject/${runId}`, { method: 'POST' });
         setPipelineData(prev => ({ ...prev, status: 'rejected' }));
     }
 
     async function handleRegenerate() {
-        if (!runId) return;
-        const res = await fetch(`${API}/api/regenerate/${runId}`, { method: 'POST' });
+        if (!runId || !apiBase) return;
+        const res = await fetch(`${apiBase}/api/regenerate/${runId}`, { method: 'POST' });
         const data = await res.json();
         setRunId(data.new_run_id);
         setPipelineData(null);
@@ -118,8 +125,8 @@ export default function DashboardPage() {
                         <span className={styles.headerTag}>DASHBOARD</span>
                     </a>
                     <div className={styles.headerStatus}>
-                        <span className={styles.statusDot} />
-                        System Online
+                        <span className={`${styles.statusDot} ${!apiBase ? styles.statusOffline : ''}`} />
+                        {apiBase ? 'System Online' : 'Preview Mode'}
                     </div>
                 </div>
             </header>
@@ -129,6 +136,7 @@ export default function DashboardPage() {
                 <div className={styles.leftPanel}>
                     <div className={styles.panel}>
                         <h2 className={styles.panelTitle}>New Task</h2>
+                        {!apiBase && <p className={styles.previewNotice}>The content dashboard is in preview mode. Generation requires a connected backend API.</p>}
                         <textarea
                             className={styles.textarea}
                             value={task}
@@ -142,7 +150,7 @@ export default function DashboardPage() {
                         <button
                             className={styles.generateBtn}
                             onClick={handleGenerate}
-                            disabled={isRunning || !task.trim()}
+                            disabled={!apiBase || isRunning || !task.trim()}
                         >
                             {isRunning ? 'Pipeline Running...' : 'Generate Content'}
                         </button>
