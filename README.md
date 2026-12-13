@@ -1,5 +1,7 @@
 # OMNIX — AI-Powered Digital Agency
 
+The Next.js website is deployed from the `frontend` directory on Vercel. The hosted dashboard shows preview mode until a backend API is connected; run the Flask API locally for content generation and Telegram approval.
+
 **OMNIX** is a multi-agent AI system that generates, reviews, schedules, and posts content to Telegram channels — fully automated, with human-in-the-loop approval.
 
 Built with **LangGraph** for agent orchestration and **Groq's GPT-OSS 120B** for blazing-fast inference, it runs an entire content agency pipeline in seconds.
