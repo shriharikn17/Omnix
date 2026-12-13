@@ -1,6 +1,8 @@
 # OMNIX — AI-Powered Digital Agency
 
-The Next.js website is deployed from the `frontend` directory on Vercel. The hosted dashboard shows preview mode until a backend API is connected; run the Flask API locally for content generation and Telegram approval.
+The Next.js website is deployed from the `frontend` directory on Vercel. To connect content generation and Telegram approval, deploy the Flask API as a Render Python web service and set `NEXT_PUBLIC_API_URL` in Vercel to the service's HTTPS origin.
+
+On Render, install dependencies with `pip install -r requirements.txt` and use the Gunicorn command from `Procfile`. Use one worker and one instance so polling can read the same in-memory pipeline state. Set the health check path to `/healthz`. Store `GROQ_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `OMNIX_DASHBOARD_KEY` and `OMNIX_DASHBOARD_ORIGIN` in Render's secret settings or in the `omnix.env` secret file. Use a randomly generated dashboard key and set the dashboard origin to the public Vercel URL. If you host on an ephemeral filesystem, set `OMNIX_HISTORY_FILE=/tmp/omnix-post-history.json` to start with an empty history. Active jobs reset on service restarts. Keep the history file on a persistent volume if you need to retain it across restarts.
 
 **OMNIX** is a multi-agent AI system that generates, reviews, schedules, and posts content to Telegram channels — fully automated, with human-in-the-loop approval.
 

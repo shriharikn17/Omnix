@@ -13,4 +13,4 @@ Open [http://localhost:3000](http://localhost:3000). Start the Flask API on port
 
 ## Vercel
 
-Set the Vercel project's root directory to `frontend` and deploy it as a Next.js app. Without `NEXT_PUBLIC_API_URL`, the hosted dashboard shows a preview state and disables content generation. The local dashboard still connects to Flask on port 5000. The Flask service uses in-memory pipeline state and must have a persistent deployment design before it can support the hosted dashboard.
+Set the Vercel project's root directory to `frontend` and set `NEXT_PUBLIC_API_URL` to the HTTPS origin of the Flask service, then deploy. The hosted dashboard prompts for the backend's `OMNIX_DASHBOARD_KEY`. Enter the key in the dashboard; keep it out of Vercel's public environment variables. Without an API URL, the hosted dashboard runs in preview mode. The local dashboard still connects to Flask on port 5000 by default.

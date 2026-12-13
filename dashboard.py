@@ -2,6 +2,7 @@ import os
 import json
 import uuid
 import threading
+from hmac import compare_digest
 from datetime import datetime
 from flask import Flask, render_template, jsonify, request, redirect
 from flask_cors import CORS
@@ -20,13 +21,39 @@ from utils.helpers import log_activity, set_current_run_id, get_activity_logs
 load_dotenv()
 
 app = Flask(__name__)
-CORS(app)
+dashboard_key = os.getenv("OMNIX_DASHBOARD_KEY", "")
+dashboard_origin = os.getenv("OMNIX_DASHBOARD_ORIGIN", "")
+if os.getenv("RENDER") == "true" and (not dashboard_key or not dashboard_origin):
+    raise RuntimeError("Set OMNIX_DASHBOARD_KEY and OMNIX_DASHBOARD_ORIGIN before starting on Render.")
+
+CORS(app, resources={r"/api/.*": {"origins": dashboard_origin or "*"}})
+
+
+@app.route("/healthz")
+def health():
+    return jsonify({"status": "ok"})
+
+
+@app.before_request
+def require_dashboard_key():
+    if not dashboard_key or not request.path.startswith("/api/") or request.method == "OPTIONS":
+        return None
+    supplied = request.headers.get("Authorization", "")
+    if not compare_digest(supplied.encode(), f"Bearer {dashboard_key}".encode()):
+        return jsonify({"error": "Invalid dashboard access key"}), 401
+
+
+@app.after_request
+def prevent_api_caching(response):
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 # in-memory storage
 pipeline_runs = {}
 post_history = []
 
-HISTORY_FILE = "post_history.json"
+HISTORY_FILE = os.getenv("OMNIX_HISTORY_FILE", "post_history.json")
 
 
 def load_history():

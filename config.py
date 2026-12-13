@@ -3,7 +3,10 @@ import requests
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 
-load_dotenv()
+if os.getenv("RENDER") == "true":
+    load_dotenv("/etc/secrets/omnix.env")
+else:
+    load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")

@@ -21,6 +21,9 @@ export default function DashboardPage() {
     const [history, setHistory] = useState([]);
     const [posting, setPosting] = useState(false);
     const [apiBase, setApiBase] = useState(configuredApi);
+    const [accessKey, setAccessKey] = useState('');
+    const [connected, setConnected] = useState(!configuredApi);
+    const [apiError, setApiError] = useState('');
     const pollRef = useRef(null);
 
     useEffect(() => {
@@ -31,7 +34,7 @@ export default function DashboardPage() {
 
     // Load history on mount
     useEffect(() => {
-        if (apiBase) fetchHistory();
+        if (apiBase && !configuredApi) fetchHistory();
     }, [apiBase]);
 
     // Poll pipeline status
@@ -40,73 +43,107 @@ export default function DashboardPage() {
 
         pollRef.current = setInterval(async () => {
             try {
-                const res = await fetch(`${apiBase}/api/status/${runId}`);
-                const data = await res.json();
+                const data = await apiRequest(`status/${runId}`);
                 setPipelineData(data);
 
                 if (data.status !== 'running') {
                     clearInterval(pollRef.current);
                 }
             } catch (e) {
-                console.error('Poll error:', e);
+                clearInterval(pollRef.current);
+                setRunId(null);
+                setPipelineData(null);
+                setApiError(e.message);
             }
         }, 800);
 
         return () => clearInterval(pollRef.current);
-    }, [runId, apiBase]);
+    }, [runId, apiBase, accessKey]);
+
+    async function apiRequest(path, options = {}) {
+        const headers = { ...options.headers };
+        if (accessKey) headers.Authorization = `Bearer ${accessKey.trim()}`;
+        const res = await fetch(`${apiBase}/api/${path}`, { ...options, headers, cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Backend returned HTTP ${res.status}`);
+        return data;
+    }
+
+    async function connect(event) {
+        event.preventDefault();
+        setApiError('');
+        try {
+            setHistory(await apiRequest('history'));
+            setConnected(true);
+        } catch (error) {
+            setApiError(error.message);
+        }
+    }
 
     async function fetchHistory() {
         try {
-            const res = await fetch(`${apiBase}/api/history`);
-            const data = await res.json();
-            setHistory(data);
+            setHistory(await apiRequest('history'));
         } catch (e) {
             console.error('History fetch error:', e);
         }
     }
 
     async function handleGenerate() {
-        if (!task.trim() || !apiBase) return;
+        if (!task.trim() || !apiBase || !connected || isRunning) return;
 
-        const res = await fetch(`${apiBase}/api/generate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ task }),
-        });
-        const data = await res.json();
-        setRunId(data.run_id);
-        setPipelineData(null);
+        setApiError('');
+        try {
+            const data = await apiRequest('generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ task }),
+            });
+            setRunId(data.run_id);
+            setPipelineData(null);
+        } catch (error) {
+            setApiError(error.message);
+        }
     }
 
     async function handleApprove() {
         if (!runId || !apiBase) return;
         setPosting(true);
         try {
-            const res = await fetch(`${apiBase}/api/approve/${runId}`, { method: 'POST' });
-            const data = await res.json();
+            setApiError('');
+            const data = await apiRequest(`approve/${runId}`, { method: 'POST' });
             setPipelineData(prev => ({ ...prev, status: 'posted', posted_ids: data.posted_ids }));
+            if (data.errors?.length) setApiError(data.errors.join(' '));
             fetchHistory();
         } catch (e) {
-            console.error('Approve error:', e);
+            setApiError(e.message);
         }
         setPosting(false);
     }
 
     async function handleReject() {
         if (!runId || !apiBase) return;
-        await fetch(`${apiBase}/api/reject/${runId}`, { method: 'POST' });
-        setPipelineData(prev => ({ ...prev, status: 'rejected' }));
+        try {
+            setApiError('');
+            await apiRequest(`reject/${runId}`, { method: 'POST' });
+            setPipelineData(prev => ({ ...prev, status: 'rejected' }));
+        } catch (error) {
+            setApiError(error.message);
+        }
     }
 
     async function handleRegenerate() {
         if (!runId || !apiBase) return;
-        const res = await fetch(`${apiBase}/api/regenerate/${runId}`, { method: 'POST' });
-        const data = await res.json();
-        setRunId(data.new_run_id);
-        setPipelineData(null);
+        try {
+            setApiError('');
+            const data = await apiRequest(`regenerate/${runId}`, { method: 'POST' });
+            setRunId(data.new_run_id);
+            setPipelineData(null);
+        } catch (error) {
+            setApiError(error.message);
+        }
     }
 
-    const isRunning = pipelineData?.status === 'running';
+    const isRunning = Boolean(runId && !pipelineData) || pipelineData?.status === 'running';
     const isAwaiting = pipelineData?.status === 'awaiting_approval';
     const isPosted = pipelineData?.status === 'posted';
     const isError = pipelineData?.status === 'error';
@@ -125,8 +162,8 @@ export default function DashboardPage() {
                         <span className={styles.headerTag}>DASHBOARD</span>
                     </a>
                     <div className={styles.headerStatus}>
-                        <span className={`${styles.statusDot} ${!apiBase ? styles.statusOffline : ''}`} />
-                        {apiBase ? 'System Online' : 'Preview Mode'}
+                        <span className={`${styles.statusDot} ${!apiBase || !connected ? styles.statusOffline : ''}`} />
+                        {apiBase ? (connected ? 'System Online' : 'Dashboard Locked') : 'Preview Mode'}
                     </div>
                 </div>
             </header>
@@ -137,6 +174,21 @@ export default function DashboardPage() {
                     <div className={styles.panel}>
                         <h2 className={styles.panelTitle}>New Task</h2>
                         {!apiBase && <p className={styles.previewNotice}>The content dashboard is in preview mode. Generation requires a connected backend API.</p>}
+                        {configuredApi && !connected && (
+                            <form onSubmit={connect}>
+                                <label htmlFor="dashboard-access-key">Dashboard access key</label>
+                                <input
+                                    id="dashboard-access-key"
+                                    className={styles.textarea}
+                                    type="password"
+                                    value={accessKey}
+                                    onChange={event => setAccessKey(event.target.value)}
+                                    required
+                                />
+                                <button className={styles.generateBtn} type="submit">Unlock Dashboard</button>
+                            </form>
+                        )}
+                        {apiError && <p role="alert" className={styles.previewNotice}>{apiError}</p>}
                         <textarea
                             className={styles.textarea}
                             value={task}
@@ -150,7 +202,7 @@ export default function DashboardPage() {
                         <button
                             className={styles.generateBtn}
                             onClick={handleGenerate}
-                            disabled={!apiBase || isRunning || !task.trim()}
+                            disabled={!apiBase || !connected || isRunning || !task.trim()}
                         >
                             {isRunning ? 'Pipeline Running...' : 'Generate Content'}
                         </button>
@@ -214,7 +266,7 @@ export default function DashboardPage() {
                         <div className={styles.panel}>
                             <div className={styles.postedBanner}>
                                 <span className={styles.checkLarge}>&#10003;</span>
-                                <span>Content published successfully</span>
+                                <span>{pipelineData.posted_ids?.length ? 'Content published to Telegram' : 'No messages were published'}</span>
                             </div>
                         </div>
                     )}
